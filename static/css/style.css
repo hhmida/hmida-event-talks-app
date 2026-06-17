@@ -100,6 +100,12 @@ body::after {
     border-bottom: 1px solid var(--border-color);
 }
 
+.actions-area {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+}
+
 .logo-area {
     display: flex;
     align-items: center;
@@ -161,6 +167,23 @@ body::after {
 }
 
 .btn-primary:active {
+    transform: translateY(0);
+}
+
+.btn-secondary {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-color);
+    color: var(--color-text-main);
+}
+
+.btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: var(--border-color-hover);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(255, 255, 255, 0.05);
+}
+
+.btn-secondary:active {
     transform: translateY(0);
 }
 
@@ -672,8 +695,11 @@ body::after {
     }
     .actions-area {
         width: 100%;
+        display: flex;
+        gap: 10px;
     }
-    #btn-refresh {
+    #btn-refresh, #btn-export {
+        flex: 1;
         width: 100%;
     }
 }

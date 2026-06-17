@@ -66,6 +66,14 @@ function setupEventListeners() {
         const tweetUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(text)}`;
         window.open(tweetUrl, '_blank');
     });
+
+    // Export to CSV button
+    const btnExport = document.getElementById('btn-export');
+    if (btnExport) {
+        btnExport.addEventListener('click', () => {
+            exportToCSV();
+        });
+    }
 }
 
 // Fetch Notes from Backend API
@@ -188,6 +196,11 @@ function renderFeed() {
                         <span class="note-date">${note.date}</span>
                     </div>
                     <div class="card-actions">
+                        <button class="card-action-btn copy-action" title="Copy text to clipboard" data-id="${note.id}">
+                            <svg viewBox="0 0 24 24" width="16" height="16">
+                                <path fill="currentColor" d="M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z"/>
+                            </svg>
+                        </button>
                         <button class="card-action-btn tweet-action" title="Tweet about this update" data-id="${note.id}">
                             <svg viewBox="0 0 24 24" width="16" height="16">
                                 <path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
@@ -212,6 +225,18 @@ function renderFeed() {
     // Attach click event listeners to new cards
     document.querySelectorAll('.note-card').forEach(card => {
         card.addEventListener('click', (e) => {
+            // Check if copy action button was clicked
+            if (e.target.closest('.copy-action')) {
+                const noteId = e.target.closest('.copy-action').dataset.id;
+                const note = appState.notes.find(n => n.id === noteId);
+                if (note) {
+                    const buttonEl = e.target.closest('.copy-action');
+                    const textToCopy = getTweetTextForNote(note);
+                    copyToClipboard(textToCopy, buttonEl);
+                }
+                return;
+            }
+
             // Check if tweet action button was clicked
             if (e.target.closest('.tweet-action')) {
                 const noteId = e.target.closest('.tweet-action').dataset.id;
@@ -268,15 +293,22 @@ function updateComposer() {
     composerStatus.textContent = "Drafting tweet";
     tweetTextarea.disabled = false;
 
-    // Build default tweet text
-    const cleanContent = stripHtml(selectedNote.content)
+    const defaultTweet = getTweetTextForNote(selectedNote);
+    tweetTextarea.value = defaultTweet;
+    
+    updateComposerCharCount();
+}
+
+// Generate X / Twitter formatted text for a note
+function getTweetTextForNote(note) {
+    const cleanContent = stripHtml(note.content)
         .replace(/\s+/g, ' ')
         .trim();
 
-    const dateStr = selectedNote.date;
-    const prefix = `📢 BigQuery ${selectedNote.type} (${dateStr}):\n"`;
+    const dateStr = note.date;
+    const prefix = `📢 BigQuery ${note.type} (${dateStr}):\n"`;
     const suffix = `"\n\nRead more: `;
-    const link = selectedNote.link;
+    const link = note.link;
     const hashtags = " #BigQuery #GCP";
 
     // URL counts as 23 characters on Twitter
@@ -289,10 +321,77 @@ function updateComposer() {
         bodyText = bodyText.substring(0, maxTextLength - 3) + "...";
     }
 
-    const defaultTweet = `${prefix}${bodyText}${suffix}${link}${hashtags}`;
-    tweetTextarea.value = defaultTweet;
+    return `${prefix}${bodyText}${suffix}${link}${hashtags}`;
+}
+
+// Copy Text to Clipboard Helper
+async function copyToClipboard(text, buttonEl) {
+    try {
+        await navigator.clipboard.writeText(text);
+        
+        // Show success visual state
+        const originalSvg = buttonEl.innerHTML;
+        buttonEl.innerHTML = `
+            <svg viewBox="0 0 24 24" width="16" height="16" style="color: var(--color-feature);">
+                <path fill="currentColor" d="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"/>
+            </svg>
+        `;
+        buttonEl.title = "Copied!";
+        buttonEl.style.pointerEvents = 'none';
+        
+        setTimeout(() => {
+            buttonEl.innerHTML = originalSvg;
+            buttonEl.title = "Copy text to clipboard";
+            buttonEl.style.pointerEvents = 'auto';
+        }, 2000);
+    } catch (err) {
+        console.error('Failed to copy text: ', err);
+    }
+}
+
+// Export Filtered Release Notes to CSV File
+function exportToCSV() {
+    const notesToExport = appState.filteredNotes;
+    if (notesToExport.length === 0) {
+        alert("No release notes found to export.");
+        return;
+    }
     
-    updateComposerCharCount();
+    // CSV Headers
+    const headers = ["ID", "Date", "ISO Date", "Type", "Content (Plain Text)", "Link"];
+    const csvRows = [headers.join(",")];
+    
+    notesToExport.forEach(note => {
+        const cleanContent = stripHtml(note.content)
+            .replace(/\s+/g, ' ')
+            .trim();
+            
+        const row = [
+            note.id,
+            note.date,
+            note.iso_date,
+            note.type,
+            cleanContent,
+            note.link
+        ].map(value => {
+            const escaped = ('' + value).replace(/"/g, '""');
+            return `"${escaped}"`;
+        });
+        
+        csvRows.push(row.join(","));
+    });
+    
+    const csvString = csvRows.join("\r\n");
+    const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `bigquery_release_notes_${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
 }
 
 // Calculate Twitter/X character count (treating URLs as 23 characters)
